@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Llamada falsa NFC</title>
+<meta name="claude:search" content="Generador de llamada entrante falsa para el móvil. Se configura el nombre, el retraso y el tono, y se obtiene un enlace que se puede grabar en una etiqueta o anillo NFC. Al abrirlo, la pantalla espera unos segundos y muestra una llamada entrante a pantalla completa con tono y vibración. Estilo oscuro de pantalla de llamada de Android.">
+<style>
+:root{--bg:#0b0d10;--card:#161a20;--line:#262c35;--tx:#eef1f5;--mut:#8b95a3;--ac:#4ade80;--red:#ef4444}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+
+<section id="cfg">
+<style>
+#cfg{max-width:520px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 18px calc(40px + env(safe-area-inset-bottom))}
+#cfg h1{font-size:1.5rem;margin:0 0 4px}
+#cfg .sub{color:var(--mut);margin:0 0 20px;font-size:.95rem}
+#cfg .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+#cfg label{display:block;font-size:.85rem;color:var(--mut);margin:12px 0 5px}
+#cfg label:first-child{margin-top:0}
+#cfg input[type=text],#cfg textarea{width:100%;background:#0f1216;border:1px solid var(--line);border-radius:10px;color:var(--tx);padding:11px 12px;font:inherit}
+#cfg textarea{resize:vertical;min-height:64px}
+#cfg input[type=range]{width:100%;accent-color:var(--ac)}
+#cfg .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#cfg .val{font-variant-numeric:tabular-nums;color:var(--tx)}
+#cfg .btn{background:var(--ac);color:#06210f;border:0;border-radius:12px;padding:13px 16px;font-weight:600;width:100%}
+#cfg .btn.alt{background:#222831;color:var(--tx);border:1px solid var(--line);width:auto;padding:11px 14px}
+#cfg ol{margin:8px 0 0;padding-left:20px;color:var(--mut);font-size:.9rem}
+#cfg ol li{margin:4px 0}
+#cfg .note{font-size:.82rem;color:var(--mut);margin-top:10px}
+</style>
+<h1>Llamada falsa</h1>
+<p class="sub">Configúrala, copia el enlace y grábalo en tu anillo NFC.</p>
+
+<div class="card">
+<label for="f-name">Quién llama</label>
+<input type="text" id="f-name" maxlength="30" autocomplete="off">
+<label for="f-num">Texto bajo el nombre</label>
+<input type="text" id="f-num" maxlength="30" autocomplete="off">
+<label><span class="row"><span>Retraso desde que abres el enlace</span><span class="val" id="v-delay"></span></span></label>
+<input type="range" id="f-delay" min="1" max="60" step="1">
+<label><span class="row"><span>Volumen del tono (sobre el volumen multimedia)</span><span class="val" id="v-vol"></span></span></label>
+<input type="range" id="f-vol" min="0" max="100" step="5">
+<label class="row" style="margin-top:14px"><span style="color:var(--tx);font-size:1rem">Vibrar al sonar</span><input type="checkbox" id="f-vib" style="width:22px;height:22px;accent-color:var(--ac)"></label>
+<label for="f-say">Frase que se oye al contestar (opcional)</label>
+<textarea id="f-say" maxlength="160" placeholder="Hola, ¿dónde estás? Te estoy esperando."></textarea>
+<div style="margin-top:14px"><button class="btn" id="b-test">Probar ahora</button></div>
+</div>
+
+<div class="card">
+<label for="f-base">Enlace de esta página</label>
+<input type="text" id="f-base" autocomplete="off" placeholder="Pega aquí el enlace de esta página">
+<label for="f-link">Enlace para el anillo</label>
+<input type="text" id="f-link" readonly>
+<div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+<button class="btn alt" id="b-copy">Copiar enlace</button><span id="copied" class="note" style="margin:0"></span>
+</div>
+<ol>
+<li>Instala <b>NFC Tools</b> en el móvil.</li>
+<li>Escribir, Añadir un registro, URL/URI, y pega el enlace.</li>
+<li>Escribir y acerca el anillo al móvil.</li>
+</ol>
+<p class="note">En el nombre del enlace no caben acentos ni la ñ, así que se quitan. Al abrirlo, toca la pantalla una vez para activar el sonido. El enlace se abre en el navegador donde tengas la sesión de Claude iniciada.</p>
+</div>
+</section>
+
+<section id="lock" hidden>
+<style>
+#lock{position:fixed;inset:0;background:radial-gradient(120% 80% at 50% 0%,#1b2430,#05070a);display:flex;flex-direction:column;align-items:center;padding:calc(18vh + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));text-align:center;user-select:none}
+#lock .time{font-size:5.4rem;font-weight:300;letter-spacing:-2px;line-height:1}
+#lock .date{margin-top:10px;color:#b9c2cf;font-size:1.05rem}
+#lock .hint{margin-top:auto;color:#fff;opacity:.28;font-size:.85rem}
+</style>
+<div class="time" id="l-time"></div>
+<div class="date" id="l-date"></div>
+<div class="hint">Toca para continuar</div>
+</section>
+
+<section id="ring" hidden>
+<style>
+#ring{position:fixed;inset:0;background:linear-gradient(#10151c,#05070a);display:flex;flex-direction:column;align-items:center;padding:calc(12vh + env(safe-area-inset-top)) 24px calc(44px + env(safe-area-inset-bottom));text-align:center;user-select:none}
+#ring .tag{color:#b9c2cf;font-size:1rem;letter-spacing:.3px}
+#ring .av,#talk .av{width:112px;height:112px;border-radius:50%;background:#2c3a4d;display:flex;align-items:center;justify-content:center;font-size:3rem;margin:34px 0 20px}
+#ring .nm,#talk .nm{font-size:2rem;font-weight:400;max-width:100%;overflow-wrap:anywhere}
+#ring .sb{margin-top:6px;color:#b9c2cf}#ring .quick{margin-top:auto;display:flex;gap:12px;margin-bottom:34px}#ring .quick span{background:rgba(255,255,255,.1);border-radius:20px;padding:9px 18px;font-size:.9rem;color:#d8dee8}
+#ring .acts{margin-top:0;width:100%;max-width:340px;display:flex;justify-content:space-between}
+.cbtn{display:flex;flex-direction:column;align-items:center;gap:10px;background:none;border:0;color:#d8dee8;font-size:.9rem}
+.cbtn i{width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.cbtn.no i{background:var(--red)}
+.cbtn.yes i{background:#22c55e;animation:pulse 1.3s ease-in-out infinite}
+.cbtn svg{width:32px;height:32px;fill:#fff}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+</style>
+<div class="tag">Llamada entrante</div>
+<div class="av" id="r-av"></div>
+<div class="nm" id="r-name"></div>
+<div class="sb" id="r-sub"></div>
+<div class="quick"><span>Mensaje</span><span>Recordármelo</span></div>
+<div class="acts">
+<button class="cbtn no" id="b-no"><i><svg viewBox="0 0 24 24"><path d="M12 9c-1.6 0-3.1.3-4.6.7v3.1c0 .4-.2.7-.6.9-1 .4-1.800 1-2.600 1.700-.2.200-.4.300-.7.300-.3 0-.5-.1-.7-.3L.3 13.700c-.2-.2-.3-.4-.3-.7s.1-.5.3-.7C3.300 9.400 7.400 8 12 8s8.700 1.400 11.700 4.300c.2.200.3.400.3.700s-.1.500-.3.700l-2.100 2.100c-.2.200-.4.300-.7.300-.3 0-.5-.1-.7-.3-.8-.7-1.700-1.300-2.600-1.700-.4-.2-.6-.5-.6-.9V9.700C15.100 9.300 13.600 9 12 9z"/></svg></i>Rechazar</button>
+<button class="cbtn yes" id="b-yes"><i><svg viewBox="0 0 24 24"><path d="M6.600 10.800c1.400 2.800 3.800 5.100 6.600 6.600l2.200-2.200c.3-.3.700-.4 1-.2 1.100.4 2.300.6 3.600.6.600 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.600 21 3 13.400 3 4c0-.6.4-1 1-1h3.500c.6 0 1 .4 1 1 0 1.300.2 2.500.6 3.600.1.300 0 .7-.2 1l-2.300 2.200z"/></svg></i>Contestar</button>
+</div>
+</section>
+
+<section id="talk" hidden>
+<style>
+#talk{position:fixed;inset:0;background:linear-gradient(#10151c,#05070a);display:flex;flex-direction:column;align-items:center;padding:calc(9vh + env(safe-area-inset-top)) 24px calc(44px + env(safe-area-inset-bottom));text-align:center;user-select:none}
+#talk .av{width:96px;height:96px;font-size:2.6rem;margin:30px 0 0}
+#talk .nm{order:1}#talk .tm{order:2;margin-top:8px;color:#4ade80;font-variant-numeric:tabular-nums;font-size:1.15rem;background:rgba(74,222,128,.12);padding:4px 14px;border-radius:14px}#talk .av{order:3}#talk .grid{order:4}#talk .end{order:5}
+#talk .grid{margin-top:48px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;width:100%;max-width:340px}
+#talk .grid button{background:#1b222c;border:0;border-radius:18px;padding:18px 4px;color:#d8dee8;font-size:.85rem}
+#talk .grid button.on{background:#e6edf7;color:#0b0d10}
+#talk .end{margin-top:auto}
+</style>
+<div class="av" id="t-av"></div>
+<div class="nm" id="t-name"></div>
+<div class="tm" id="t-time">00:00</div>
+<div class="grid" id="t-grid">
+<button>Silenciar</button><button>Teclado</button><button>Altavoz</button>
+<button>Añadir llamada</button><button>En espera</button><button>Contactos</button>
+</div>
+<button class="cbtn no end" id="b-end"><i><svg viewBox="0 0 24 24"><path d="M12 9c-1.600 0-3.100.3-4.600.7v3.100c0 .4-.2.7-.6.9-1 .4-1.800 1-2.600 1.700-.2.200-.4.300-.7.300-.3 0-.5-.1-.7-.3L.3 13.700c-.2-.2-.3-.4-.3-.7s.1-.5.3-.7C3.300 9.400 7.400 8 12 8s8.700 1.400 11.700 4.300c.2.200.3.400.3.700s-.1.500-.3.700l-2.100 2.100c-.2.200-.4.300-.7.300-.3 0-.5-.1-.7-.3-.8-.7-1.700-1.300-2.600-1.700-.4-.2-.6-.5-.6-.9V9.700C15.100 9.300 13.600 9 12 9z"/></svg></i>Colgar</button>
+</section>
+
+<section id="off" hidden><style>#off{position:fixed;inset:0;background:#000;display:flex;align-items:flex-end;justify-content:center;padding:24px}#off span{color:#fff;opacity:.25;font-size:.85rem}</style><span>Llamada finalizada</span></section>
+
+<script>
+(function(){
+var $=function(s){return document.querySelector(s)};
+var KEY='fc_cfg_v1';
+var cfg={name:'Mamá',num:'Móvil',delay:5,vol:70,vib:true,say:'',base:'https://claude.ai/artifact/L7mG92y14ft2MK1MLwHBH2'};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(cfg))}catch(e){}}
+function ascii(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'')}
+function show(id){['cfg','lock','ring','talk','off'].forEach(function(k){$('#'+k).hidden=(k!==id)})}
+
+/* ---------- configuración ---------- */
+function linkHash(){var n=ascii(cfg.name);return '#llamada-'+cfg.delay+(n?'-'+n:'')}
+function refresh(){
+  $('#v-delay').textContent=cfg.delay+' s';
+  $('#v-vol').textContent=cfg.vol===0?'Sin sonido':cfg.vol+'%';
+  var base=(cfg.base||'').split('#')[0].trim();
+  $('#f-link').value=(base||'ENLACE-DE-ESTA-PAGINA')+linkHash();
+}
+function bind(id,key,type){
+  var el=$('#'+id);
+  if(type==='bool')el.checked=!!cfg[key];else el.value=cfg[key];
+  el.addEventListener('input',function(){
+    cfg[key]=type==='bool'?el.checked:(type==='num'?Number(el.value):el.value);
+    save();refresh();
+  });
+}
+bind('f-name','name');bind('f-num','num');bind('f-delay','delay','num');
+bind('f-vol','vol','num');bind('f-vib','vib','bool');bind('f-say','say');bind('f-base','base');
+refresh();
+$('#b-copy').addEventListener('click',function(){
+  var f=$('#f-link');f.focus();f.select();f.setSelectionRange(0,9999);
+  var ok=false;
+  try{ok=document.execCommand('copy')}catch(e){}
+  if(!ok){try{navigator.clipboard.writeText(f.value).then(function(){$('#copied').textContent='Copiado'},function(){});return}catch(e){}}
+  $('#copied').textContent=ok?'Copiado':'Mantén pulsado el texto para copiarlo';
+});
+
+/* ---------- llamada ---------- */
+var run=null,fromTest=false,armed=false,ringing=false,fx=false;
+var ac=null,master=null,ringTimer=null,melTimer=null,vibTimer=null,talkTimer=null,clockTimer=null,wake=null,callAt=0;
+
+function tick(){
+  var d=new Date();
+  $('#l-time').textContent=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+  try{$('#l-date').textContent=d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})}catch(e){}
+}
+function initial(n){return (n||'?').trim().charAt(0).toUpperCase()||'?'}
+
+function arm(){
+  if(!run||armed)return;
+  armed=true;
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext;
+    ac=new AC();master=ac.createGain();master.gain.value=(run.vol/100)*0.55;master.connect(ac.destination);
+    if(ac.resume)ac.resume();
+  }catch(e){}
+  try{var p=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(p&&p.catch)p.catch(function(){})}catch(e){}
+  if(ringing)startFx();
+}
+function melody(){
+  if(!ac||!ringing||run.vol===0)return;
+  var t=ac.currentTime,seq=[659,784,988,784,659,784,988,1319];
+  for(var i=0;i<16;i++){
+    var f=seq[i%8],o=ac.createOscillator(),g=ac.createGain(),s=t+i*0.16;
+    o.type='sine';o.frequency.value=f;o.connect(g);g.connect(master);
+    g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(1,s+0.02);
+    g.gain.exponentialRampToValueAtTime(0.001,s+0.15);
+    o.start(s);o.stop(s+0.17);
+  }
+}
+function buzz(){try{navigator.vibrate&&navigator.vibrate([700,300,700,300,700])}catch(e){}}
+function startFx(){
+  if(fx)return;fx=true;
+  melody();melTimer=setInterval(melody,3400);
+  if(run.vib){buzz();vibTimer=setInterval(buzz,3400)}
+}
+function stopFx(){
+  fx=false;ringing=false;
+  clearInterval(melTimer);clearInterval(vibTimer);
+  try{navigator.vibrate&&navigator.vibrate(0)}catch(e){}
+}
+function ringNow(){
+  ringing=true;
+  $('#r-av').textContent=initial(run.name);
+  $('#r-name').textContent=run.name;
+  $('#r-sub').textContent=run.num;
+  show('ring');
+  if(armed)startFx();
+}
+function mmss(s){return ('0'+Math.floor(s/60)).slice(-2)+':'+('0'+(s%60)).slice(-2)}
+function answer(){
+  stopFx();
+  $('#t-av').textContent=initial(run.name);
+  $('#t-name').textContent=run.name;
+  var t0=Date.now();$('#t-time').textContent='00:00';
+  clearInterval(talkTimer);
+  talkTimer=setInterval(function(){$('#t-time').textContent=mmss(Math.floor((Date.now()-t0)/1000))},500);
+  show('talk');
+  if(run.say&&window.speechSynthesis){
+    setTimeout(function(){
+      try{var u=new SpeechSynthesisUtterance(run.say);u.lang='es-ES';u.volume=Math.min(1,run.vol/100+0.2);speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}
+    },900);
+  }
+}
+function cleanup(){
+  stopFx();clearTimeout(callAt);clearInterval(talkTimer);
+  try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}
+  try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}
+  try{wake&&wake.release()}catch(e){}
+  run=null;armed=false;
+  try{ac&&ac.close()}catch(e){}ac=null;
+}
+function leave(){
+  show('off');
+  try{if(history.length>1)history.back()}catch(e){}
+  try{window.close()}catch(e){}
+}
+function finish(){
+  var t=fromTest;fromTest=false;cleanup();
+  if(t)show('cfg');else leave();
+}
+function startRun(opts,gesture,test){
+  cleanup();
+  fromTest=!!test;
+  run=opts;armed=false;ringing=false;fx=false;
+  tick();clearInterval(clockTimer);clockTimer=setInterval(tick,10000);
+  show('lock');
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(function(w){wake=w},function(){})}catch(e){}
+  callAt=setTimeout(ringNow,Math.max(1,opts.delay)*1000);
+  if(gesture)arm();
+}
+
+$('#b-test').addEventListener('click',function(){
+  startRun({name:cfg.name||'Desconocido',num:cfg.num,delay:Math.min(cfg.delay,3),vol:cfg.vol,vib:cfg.vib,say:cfg.say},true,true);
+});
+$('#b-yes').addEventListener('click',answer);
+$('#b-no').addEventListener('click',finish);
+$('#b-end').addEventListener('click',finish);
+$('#t-grid').addEventListener('click',function(e){if(e.target.tagName==='BUTTON')e.target.classList.toggle('on')});
+document.addEventListener('pointerdown',arm);
+
+/* ---------- entrada por enlace: #llamada-5-Mama ---------- */
+function route(){
+  var m=/^#llamada-(\d{1,3})(?:-(.+))?$/.exec(location.hash);
+  if(!m){if(run){cleanup()}show('cfg');return}
+  var nm=m[2]?m[2].replace(/-/g,' '):cfg.name;
+  startRun({name:nm||'Desconocido',num:cfg.num,delay:Number(m[1]),vol:cfg.vol,vib:cfg.vib,say:cfg.say},false,false);
+}
+window.addEventListener('hashchange',route);
+route();
+})();
+</script>
+</body>
+</html>
